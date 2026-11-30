@@ -24,6 +24,17 @@ expect "basic auth" 200 "$(code -u me:dev "$B/api/questions?tag=smoke")"
 expect "agent delete forbidden" 403 "$(code -X DELETE -H "$A" $B/api/questions/$ID)"
 expect "human delete" 204 "$(code -X DELETE -H "$H" $B/api/questions/$ID)"
 expect "missing" 404 "$(code -H "$H" $B/api/questions/$ID)"
+# MCP
+M='Accept: application/json, text/event-stream'
+mcp() { curl -s -H "$A" -H "$M" -H "$J" -d "$1" $B/mcp; }
+TOOLS=$(mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).result.tools.map(t=>t.name).sort().join(",")')
+expect "mcp tools (no forecast or delete tool)" "calibration,create_question,due_questions,get_question,list_questions,resolve_question,update_question" "$TOOLS"
+MID=$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_question","arguments":{"title":"smoke mcp","resolveBy":"2030-01-01","tags":["smoke"]}}}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).result.structuredContent.id')
+expect "mcp create" yes "$([ "$MID" -gt 0 ] 2>/dev/null && echo yes || echo no)"
+ERR=$(mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"create_question","arguments":{"title":"x","resolveBy":"nope"}}}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).result.isError')
+expect "mcp invalid input is a tool error" true "$ERR"
+expect "mcp no auth" 401 "$(code -H "$M" -H "$J" -d '{}' $B/mcp)"
+curl -s -o /dev/null -X DELETE -H "$H" $B/api/questions/$MID
 # CLI
 npm run -s build:cli >/dev/null 2>&1 || { echo "FAIL build:cli"; fail=1; }
 export BRIERBOOK_URL=$B BRIERBOOK_TOKEN=dev-human
