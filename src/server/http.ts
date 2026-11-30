@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+
 import { roleOf } from "./auth";
 import { InputError } from "./store";
 
@@ -21,17 +22,27 @@ export const notFound = (c: Context) => c.json({ error: "not found" }, 404);
 export function forbiddenUnlessHuman(c: Context): Response | null {
   return roleOf(c) === "human"
     ? null
-    : c.json({ error: "only the human writes forecasts and deletes questions" }, 403);
+    : c.json(
+        { error: "only the human writes forecasts and deletes questions" },
+        403
+      );
 }
 
 // Turn input errors into 400 with the field messages.
-export async function guard(c: Context, f: () => Promise<Response | object | null>): Promise<Response> {
+export async function guard(
+  c: Context,
+  f: () => Promise<Response | object | null>
+): Promise<Response> {
   try {
     const r = await f();
-    if (r instanceof Response) return r;
+    if (r instanceof Response) {
+      return r;
+    }
     return r === null ? notFound(c) : c.json(r);
-  } catch (e) {
-    if (e instanceof InputError) return c.json({ error: "invalid input", fields: e.errors }, 400);
-    throw e;
+  } catch (error) {
+    if (error instanceof InputError) {
+      return c.json({ error: "invalid input", fields: error.errors }, 400);
+    }
+    throw error;
   }
 }

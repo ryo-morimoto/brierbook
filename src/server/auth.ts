@@ -4,11 +4,15 @@ import { env } from "void/env";
 export type Role = "human" | "agent";
 
 function safeEqual(a: string, b: string): boolean {
-  if (!a || !b) return false;
+  if (!a || !b) {
+    return false;
+  }
   const x = new TextEncoder().encode(a);
   const y = new TextEncoder().encode(b);
   let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  }
   return diff === 0;
 }
 
@@ -17,8 +21,12 @@ export function roleOf(c: Context): Role | null {
   const h = c.req.header("authorization") ?? "";
   if (h.startsWith("Bearer ")) {
     const t = h.slice(7).trim();
-    if (safeEqual(t, env.BRIERBOOK_TOKEN)) return "human";
-    if (safeEqual(t, env.BRIERBOOK_AGENT_TOKEN)) return "agent";
+    if (safeEqual(t, env.BRIERBOOK_TOKEN)) {
+      return "human";
+    }
+    if (safeEqual(t, env.BRIERBOOK_AGENT_TOKEN)) {
+      return "agent";
+    }
     return null;
   }
   if (h.startsWith("Basic ")) {

@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vite-plus/test";
+
 import { calibrate, misses } from "./calibration";
-import { parseForecast, statusOf, validateNew, validatePatch } from "./question";
+import {
+  parseForecast,
+  statusOf,
+  validateNew,
+  validatePatch,
+} from "./question";
 
 describe("statusOf", () => {
-  const base = { forecast: null, outcome: null, resolveBy: "2026-12-28" } as const;
+  const base = {
+    forecast: null,
+    outcome: null,
+    resolveBy: "2026-12-28",
+  } as const;
   it("waits for a forecast before the resolve date", () => {
     expect(statusOf(base, "2026-12-01")).toBe("awaiting_forecast");
   });
@@ -15,13 +25,20 @@ describe("statusOf", () => {
     expect(statusOf(base, "2026-12-29")).toBe("due");
   });
   it("is resolved once an outcome exists", () => {
-    expect(statusOf({ ...base, outcome: "annulled" }, "2027-01-01")).toBe("resolved");
+    expect(statusOf({ ...base, outcome: "annulled" }, "2027-01-01")).toBe(
+      "resolved"
+    );
   });
 });
 
 describe("validation", () => {
   it("accepts a minimal question", () => {
-    expect(validateNew({ title: "Will PR #12 merge without rework?", resolveBy: "2026-12-28" })).toEqual({});
+    expect(
+      validateNew({
+        title: "Will PR #12 merge without rework?",
+        resolveBy: "2026-12-28",
+      })
+    ).toEqual({});
   });
   it("rejects multi-line titles, bad dates, bad links and bad tags", () => {
     const e = validateNew({
@@ -30,7 +47,12 @@ describe("validation", () => {
       links: ["not a url"],
       tags: ["Reading Keep"],
     });
-    expect(Object.keys(e).sort()).toEqual(["links", "resolveBy", "tags", "title"]);
+    expect(Object.keys(e).sort()).toEqual([
+      "links",
+      "resolveBy",
+      "tags",
+      "title",
+    ]);
   });
   it("validates only the fields present in a patch", () => {
     expect(validatePatch({ context: "more context" })).toEqual({});
@@ -45,8 +67,12 @@ describe("parseForecast", () => {
     ["70", 0.7],
     ["1", 1],
     ["0", 0],
-  ])("%s -> %s", (s, p) => expect(parseForecast(s)).toBeCloseTo(p));
-  it.each(["abc", "150%", "-0.1"])("rejects %s", (s) => expect(parseForecast(s)).toBeNull());
+  ])("%s -> %s", (s, p) => {
+    expect(parseForecast(s)).toBeCloseTo(p);
+  });
+  it.each(["abc", "150%", "-0.1"])("rejects %s", (s) => {
+    expect(parseForecast(s)).toBeNull();
+  });
 });
 
 describe("calibrate", () => {

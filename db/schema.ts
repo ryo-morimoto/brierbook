@@ -14,7 +14,13 @@ export const questions = sqliteTable("questions", {
   outcome: text("outcome", { enum: ["yes", "no", "annulled"] }),
   resolvedAt: text("resolved_at"),
   resolutionNote: text("resolution_note").notNull().default(""),
-  createdBy: text("created_by", { enum: ["agent", "human"] }).notNull().default("agent"),
-  createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
-  updatedAt: text("updated_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+  createdBy: text("created_by", { enum: ["agent", "human"] })
+    .notNull()
+    .default("agent"),
+  createdAt: text("created_at")
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
 });
