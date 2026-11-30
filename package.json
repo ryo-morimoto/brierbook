@@ -11,13 +11,17 @@
     "@void/react": "1.12.2",
     "oxc-transform-react": ">=0.152.0 <0.157.0",
     "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3"
+    "@types/react-dom": "^19.2.3",
+    "esbuild": "0.28.2"
   },
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
     "preview": "vp preview",
-    "postinstall": "void prepare"
+    "postinstall": "void prepare",
+    "test": "vp test run",
+    "build:cli": "esbuild cli/src/main.ts --bundle --platform=node --format=esm --target=node20 --banner:js=\"#!/usr/bin/env node\" --outfile=cli/dist/brierbook.mjs",
+    "deploy": "void deploy"
   },
   "dependencies": {
     "hono": "^4.11.9",
