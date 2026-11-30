@@ -2,7 +2,14 @@ import { Link } from "@void/react";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
+import { authClient } from "./auth-client";
+
 import "./style.css";
+
+const signOut = async () => {
+  await authClient.signOut();
+  window.location.assign("/sign-in");
+};
 
 // Shared frame for every page: header, main, and the service worker for the PWA.
 export const Shell = ({ children }: { children: ReactNode }) => {
@@ -21,6 +28,18 @@ export const Shell = ({ children }: { children: ReactNode }) => {
         </Link>
         <nav>
           <Link href="/calibration">calibration</Link>
+          <Link href="/account">account</Link>
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              signOut().catch(() => {
+                // Stay on the page; the next request shows whether the session ended.
+              });
+            }}
+          >
+            sign out
+          </button>
         </nav>
       </header>
       <main>{children}</main>

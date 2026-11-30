@@ -2,9 +2,19 @@
   "name": "brierbook",
   "version": "0.1.0",
   "description": "Lets your agent ask a question before it recommends, wait for your probability, and resolve due questions with evidence.",
-  "author": { "name": "Ryo Morimoto" },
+  "author": {
+    "name": "Ryo Morimoto"
+  },
   "homepage": "https://github.com/ryo-morimoto/brierbook",
   "repository": "https://github.com/ryo-morimoto/brierbook",
   "license": "MIT",
-  "keywords": ["forecasting", "calibration", "decision-making", "mcp"]
+  "keywords": ["forecasting", "calibration", "decision-making", "mcp"],
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "brierbook URL",
+      "description": "Where your brierbook is deployed, e.g. https://brierbook.example.workers.dev. You sign in once in the browser with /mcp.",
+      "required": true
+    }
+  }
 }

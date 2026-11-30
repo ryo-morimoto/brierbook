@@ -17,38 +17,41 @@ Why: reading an AI recommendation first anchors your judgment, and judgment you 
 | CLI | you and agents, pipes (`--json`) | `cli/` (`brierbook`) |
 | Web / PWA | you, on the phone | `/` |
 | REST + JSON Schema | anything | `/api/*`, `/api/schema.json` |
-| Claude Code plugin | skills + a quiet session-start note | `plugin/` |
+| Claude Code plugin | skills + the MCP server | `plugin/` |
 
 All shapes come from one place: the zod schemas in [`src/core/schema.ts`](src/core/schema.ts). Routes validate with them, the CLI parses responses with them, MCP tools take their input schemas from them, and `/api/schema.json` publishes them as JSON Schema.
 
 ## Set up
 
-brierbook runs on Cloudflare Workers with D1, built with [Void](https://void.cloud).
+brierbook runs on Cloudflare Workers with D1, built with [Void](https://void.cloud). Sign-in is [Better Auth](https://www.better-auth.com): one owner with passkeys, and an OAuth 2.1 provider for MCP clients and the CLI.
 
 ```sh
 npm install
-# three secrets: your token, the agents' token, the web password
-npx void secret put BRIERBOOK_TOKEN
-npx void secret put BRIERBOOK_AGENT_TOKEN
-npx void secret put BASIC_AUTH_PASSWORD
 npm run deploy            # void deploy: builds, creates D1, applies migrations
 ```
 
-| Token | Can |
-| --- | --- |
-| `BRIERBOOK_TOKEN` | everything (your CLI) |
-| `BRIERBOOK_AGENT_TOKEN` | everything except writing a forecast or deleting a question |
-| `BASIC_AUTH_PASSWORD` | the web app (you; any user name) |
+There are no secrets to set. `void deploy` creates Better Auth's `BETTER_AUTH_SECRET` on the first deploy and reuses it later.
+
+Then open the deployed URL. On the first visit, `/sign-in` offers **Create your passkey**: whoever creates it becomes the owner, and after that the page only signs in (no one else can create an account). Add a passkey for each device under **account**.
+
+| Who | Signs in with | Can |
+| --- | --- | --- |
+| You, in the browser | a passkey | everything |
+| You, with the CLI | `brierbook login` (OAuth device flow, scope `forecast`) | everything |
+| Agents through MCP | OAuth in the browser when the client connects (scope `questions`) | everything except writing a forecast or deleting a question |
+
+Optional static tokens for CI and tests: `npx void secret put BRIERBOOK_TOKEN` (acts as you) and `npx void secret put BRIERBOOK_AGENT_TOKEN` (acts as an agent). Leave them unset otherwise.
+
+After changing `auth.ts`, run `npx void db generate` and commit the migration: a direct Cloudflare deploy creates Better Auth's tables from it.
 
 ### CLI
 
 ```sh
 npm run build:cli
-export BRIERBOOK_URL=https://<your-worker>  BRIERBOOK_TOKEN=<your token>
-node cli/dist/brierbook.mjs --help
+node cli/dist/brierbook.mjs login https://<your-worker>
 ```
 
-Or write `~/.config/brierbook/config.json` with `{"url": "...", "token": "..."}`.
+`login` prints a code and opens `/device` in your browser; approve it there. The token is saved in `~/.config/brierbook/config.json` (mode 0600) and refreshed automatically. `brierbook logout` removes it. `BRIERBOOK_URL` and `BRIERBOOK_TOKEN` (a static token) override the file.
 
 ```sh
 brierbook ls --status awaiting_forecast
@@ -63,29 +66,32 @@ brierbook ls --json | jq ...  # every command has --json
 ### Claude Code plugin
 
 ```sh
-export BRIERBOOK_URL=https://<your-worker>  BRIERBOOK_AGENT_TOKEN=<agent token>
 claude plugin marketplace add ryo-morimoto/brierbook
 claude plugin install brierbook@brierbook
 ```
 
-The plugin adds the MCP server, a `brierbook` skill (when and how to ask), a `resolve-due` skill (resolve with evidence; run it with `/loop` or `/schedule`), and a session-start hook that adds one line to the agent's context when questions are due or waiting. The hook stays silent otherwise.
+The plugin asks only for your brierbook URL. Then run `/mcp` in Claude Code and sign in: the browser shows what the client asks for, and you allow it once. The MCP token can never write a forecast.
 
-Any other MCP client: point it at `$BRIERBOOK_URL/mcp` with `Authorization: Bearer <agent token>`.
+The plugin adds the MCP server, a `brierbook` skill (when and how to ask), and a `resolve-due` skill (resolve with evidence; run it with `/loop` or `/schedule`).
+
+Any other MCP client: point it at `https://<your-worker>/mcp`. It discovers the authorization server from the 401 response (protected resource metadata) and registers itself (dynamic client registration).
 
 ### Phone
 
-Open the web app and add it to the home screen. The home screen lists questions waiting for your forecast with one-tap 10–90% buttons. "N to resolve" stays a quiet link at the bottom.
+Open the web app, sign in with your passkey, and add it to the home screen. The home screen lists questions waiting for your forecast with one-tap 10–90% buttons. "N to resolve" stays a quiet link at the bottom.
 
 ## Develop
 
 ```sh
-printf 'BRIERBOOK_TOKEN=dev-human\nBRIERBOOK_AGENT_TOKEN=dev-agent\nBASIC_AUTH_PASSWORD=dev\n' > .env
+printf 'BRIERBOOK_TOKEN=dev-human\nBRIERBOOK_AGENT_TOKEN=dev-agent\n' > .env
 npx void db migrate
 npx vp dev --port 5199
 npm run check            # Ultracite (oxlint + oxfmt) with @cloudflare/oxlint-config
 npm test                 # unit tests (src/core)
-./scripts/smoke.sh       # REST, MCP and CLI against the dev server
+./scripts/smoke.sh       # REST, MCP and CLI against the dev server (static tokens)
 ```
+
+Locally, open http://localhost:5199 and create a passkey (Chrome's DevTools can add a virtual authenticator). `npx void db reset --yes` starts over with no owner.
 
 ## License
 

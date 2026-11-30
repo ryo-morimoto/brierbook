@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { CliConfig, resourcesFor, roleForScope } from "./auth";
 import { calibrate, misses } from "./calibration";
 import { parseForecast, statusOf } from "./question";
 import { ForecastInput, NewQuestion, QuestionPatch } from "./schema";
@@ -131,5 +132,30 @@ describe("misses", () => {
       { id: 3, forecast: 0.9, outcome: "yes" },
     ]);
     expect(m.map((x) => x.id)).toEqual([2, 1, 3]);
+  });
+});
+
+describe("auth", () => {
+  it("only a token with the forecast scope acts for the human", () => {
+    expect(roleForScope("questions forecast offline_access")).toBe("human");
+    expect(roleForScope("questions offline_access")).toBe("agent");
+    expect(roleForScope(undefined)).toBe("agent");
+  });
+
+  it("keeps forecast out of MCP tokens", () => {
+    const { mcp, api } = resourcesFor("https://b.example");
+    expect(mcp.identifier).toBe("https://b.example/mcp");
+    expect(mcp.allowedScopes).not.toContain("forecast");
+    expect(api.allowedScopes).toContain("forecast");
+  });
+
+  it("reads the CLI config file", () => {
+    expect(CliConfig.parse({ url: "https://b.example", expiresAt: 1 })).toEqual(
+      {
+        url: "https://b.example",
+        expiresAt: 1,
+      }
+    );
+    expect(CliConfig.safeParse({ expiresAt: "soon" }).success).toBe(false);
   });
 });
