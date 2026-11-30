@@ -1,0 +1,13 @@
+{
+  "name": "brierbook",
+  "description": "Agent-native prediction log: forecast before the recommendation, resolve later, see your calibration.",
+  "owner": { "name": "ryo-morimoto" },
+  "plugins": [
+    {
+      "name": "brierbook",
+      "description": "Lets your agent ask a question before it recommends, wait for your probability, and resolve due questions with evidence.",
+      "source": "./plugin",
+      "category": "productivity"
+    }
+  ]
+}
