@@ -32,4 +32,4 @@ If the user wants to change the question, use `update_question` before they fore
 
 ## Resolving
 
-When questions are due (the session-start note mentions them, or you call `due_questions`), resolve them with the `resolve-due` skill when it fits the conversation. Never interrupt the user's task for it.
+When questions are due (`due_questions` lists them), resolve them with the `resolve-due` skill when it fits the conversation. Never interrupt the user's task for it.

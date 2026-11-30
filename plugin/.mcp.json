@@ -2,8 +2,7 @@
   "mcpServers": {
     "brierbook": {
       "type": "http",
-      "url": "${BRIERBOOK_URL}/mcp",
-      "headers": { "Authorization": "Bearer ${BRIERBOOK_AGENT_TOKEN}" }
+      "url": "${user_config.url}/mcp"
     }
   }
 }

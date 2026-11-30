@@ -1,6 +1,6 @@
 ---
 name: resolve-due
-description: Resolve brierbook questions whose resolve date has come, with evidence. Use when the user asks to resolve or review their predictions, when a session-start note says questions are due and the user has a moment, or on a schedule (/loop or /schedule).
+description: Resolve brierbook questions whose resolve date has come, with evidence. Use when the user asks to resolve or review their predictions or on a schedule (/loop or /schedule).
 ---
 
 # Resolve due questions
