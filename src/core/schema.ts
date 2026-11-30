@@ -176,3 +176,27 @@ export const ApiError = z.object({
   fields: z.record(z.string(), z.string()).optional(),
 });
 export type ApiError = z.infer<typeof ApiError>;
+
+// The web edit form sends tags as one space- or comma-separated string and links one per line.
+const splitWords = (s: string): Array<string> =>
+  s
+    .split(/[\s,]+/u)
+    .map((w) => w.trim())
+    .filter((w) => w.length > 0);
+
+const splitLines = (s: string): Array<string> =>
+  s
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+export const QuestionForm = z.object({
+  title: Title,
+  resolveBy: ResolveBy,
+  context: Context,
+  tags: z.string().transform(splitWords).pipe(Tags),
+  links: z.string().transform(splitLines).pipe(Links),
+});
+export type QuestionForm = z.input<typeof QuestionForm>;
+
+export const IdInput = z.object({ id: z.coerce.number().int().positive() });
