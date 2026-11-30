@@ -18,4 +18,14 @@ export default defineConfig({
       "db/migrations/**",
     ]),
   ],
+  overrides: [
+    {
+      files: ["middleware/**"],
+      rules: {
+        // Hono middleware returns Promise<Response | void>; node/callback-return and
+        // consistent-return require `return await next()`, which this rule forbids.
+        "typescript/no-confusing-void-expression": "off",
+      },
+    },
+  ],
 });

@@ -1,48 +1,49 @@
-import type { Context } from "hono";
+import type { CloudContext } from "void";
+import type { z } from "zod";
 
+import type { ApiError, Question } from "../core/schema";
 import { roleOf } from "./auth";
-import { InputError } from "./store";
 
-export function idParam(c: Context): number | null {
+export const idParam = (c: CloudContext): number | null => {
   const n = Number(c.req.param("id"));
   return Number.isInteger(n) && n > 0 ? n : null;
-}
+};
 
-export async function body(c: Context): Promise<Record<string, unknown>> {
+// A body that is missing, not JSON or not an object is read as {}.
+export const parseBody = async <S extends z.ZodType>(
+  c: CloudContext,
+  schema: S
+): Promise<z.ZodSafeParseResult<z.output<S>>> => {
   try {
-    const b = await c.req.json();
-    return b && typeof b === "object" ? (b as Record<string, unknown>) : {};
+    const raw = await c.req.json<unknown>();
+    return schema.safeParse(typeof raw === "object" && raw !== null ? raw : {});
   } catch {
-    return {};
+    return schema.safeParse({});
   }
-}
+};
 
-export const notFound = (c: Context) => c.json({ error: "not found" }, 404);
+// 400 with the first message for each field.
+export const invalid = (c: CloudContext, error: z.ZodError): Response => {
+  const fields: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const [key = "body"] = issue.path;
+    fields[String(key)] ??= issue.message;
+  }
+  const out: ApiError = { error: "invalid input", fields };
+  return c.json(out, 400);
+};
 
-export function forbiddenUnlessHuman(c: Context): Response | null {
-  return roleOf(c) === "human"
+export const notFound = (c: CloudContext): Response =>
+  c.json({ error: "not found" }, 404);
+
+export const forbiddenUnlessHuman = (c: CloudContext): Response | null =>
+  roleOf(c) === "human"
     ? null
     : c.json(
         { error: "only the human writes forecasts and deletes questions" },
         403
       );
-}
 
-// Turn input errors into 400 with the field messages.
-export async function guard(
-  c: Context,
-  f: () => Promise<Response | object | null>
-): Promise<Response> {
-  try {
-    const r = await f();
-    if (r instanceof Response) {
-      return r;
-    }
-    return r === null ? notFound(c) : c.json(r);
-  } catch (error) {
-    if (error instanceof InputError) {
-      return c.json({ error: "invalid input", fields: error.errors }, 400);
-    }
-    throw error;
-  }
-}
+// null becomes 404, anything else is sent as JSON with status 200.
+export const jsonOr404 = (c: CloudContext, value: Question | null): Response =>
+  value === null ? notFound(c) : c.json(value);

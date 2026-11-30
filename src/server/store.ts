@@ -1,79 +1,55 @@
 // Data access shared by the REST routes, the MCP endpoint and the pages.
+// Inputs arrive already parsed with the schemas in src/core/schema.
 import { questions } from "@schema";
 import { and, db, desc, eq, isNull, like, lte, sql } from "void/db";
+import { z } from "zod";
 
 import { calibrate, misses } from "../core/calibration";
-import {
-  statusOf,
-  validateForecast,
-  validateNew,
-  validateOutcome,
-  validatePatch,
-} from "../core/question";
+import { statusOf } from "../core/question";
 import type {
   Author,
-  Errors,
+  Calibration,
+  ListQuery,
   NewQuestion,
   Outcome,
   Question,
   QuestionPatch,
-  Status,
-} from "../core/question";
+} from "../core/schema";
 
 type Row = typeof questions.$inferSelect;
 
-export class InputError extends Error {
-  constructor(public errors: Errors) {
-    super(Object.values(errors).join("; "));
-  }
-}
+// links and tags are JSON arrays stored as text.
+const StringList = z.array(z.string());
 
-export function today(timeZone = "Asia/Tokyo"): string {
+export const today = (timeZone = "Asia/Tokyo"): string =>
   // en-CA formats as YYYY-MM-DD
-  return new Intl.DateTimeFormat("en-CA", {
+  new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
-}
 
-export type QuestionView = Question & { status: Status };
-
-function toView(r: Row, day: string): QuestionView {
-  const q: Question = {
-    id: r.id,
-    title: r.title,
-    context: r.context,
-    links: JSON.parse(r.links) as Array<string>,
-    tags: JSON.parse(r.tags) as Array<string>,
-    resolveBy: r.resolveBy,
-    forecast: r.forecast,
-    forecastAt: r.forecastAt,
-    outcome: r.outcome,
-    resolvedAt: r.resolvedAt,
-    resolutionNote: r.resolutionNote,
-    createdBy: r.createdBy,
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
+const toQuestion = (r: Row, day: string): Question => {
+  const q = {
+    ...r,
+    links: StringList.parse(JSON.parse(r.links)),
+    tags: StringList.parse(JSON.parse(r.tags)),
   };
   return { ...q, status: statusOf(q, day) };
-}
+};
+
+const toQuestionOrNull = (r: Row | undefined): Question | null =>
+  r === undefined ? null : toQuestion(r, today());
 
 const now = () => new Date().toISOString();
 
-export interface ListFilter {
-  status?: Status;
-  tag?: string;
-  limit?: number;
-}
-
-export async function listQuestions(
-  f: ListFilter = {},
+export const listQuestions = async (
+  f: ListQuery = {},
   day = today()
-): Promise<Array<QuestionView>> {
+): Promise<Array<Question>> => {
   const conds = [];
-  if (f.tag) {
+  if (f.tag !== undefined && f.tag !== "") {
     conds.push(like(questions.tags, `%${JSON.stringify(f.tag)}%`));
   }
   if (f.status === "resolved") {
@@ -96,26 +72,22 @@ export async function listQuestions(
     .where(conds.length ? and(...conds) : undefined)
     .orderBy(f.status === "due" ? questions.resolveBy : desc(questions.id))
     .limit(Math.min(f.limit ?? 100, 500));
-  return rows.map((r) => toView(r, day));
-}
+  return rows.map((r) => toQuestion(r, day));
+};
 
-export async function getQuestion(id: number): Promise<QuestionView | null> {
+export const getQuestion = async (id: number): Promise<Question | null> => {
   const [r] = await db.select().from(questions).where(eq(questions.id, id));
-  return r ? toView(r, today()) : null;
-}
+  return toQuestionOrNull(r);
+};
 
-export async function createQuestion(
+export const createQuestion = async (
   input: NewQuestion,
   author: Author
-): Promise<QuestionView> {
-  const errors = validateNew(input);
-  if (Object.keys(errors).length) {
-    throw new InputError(errors);
-  }
+): Promise<Question> => {
   const [r] = await db
     .insert(questions)
     .values({
-      title: input.title.trim(),
+      title: input.title,
       context: input.context ?? "",
       links: JSON.stringify(input.links ?? []),
       tags: JSON.stringify(input.tags ?? []),
@@ -123,20 +95,16 @@ export async function createQuestion(
       createdBy: author,
     })
     .returning();
-  return toView(r, today());
-}
+  return toQuestion(r, today());
+};
 
-export async function updateQuestion(
+export const updateQuestion = async (
   id: number,
   patch: QuestionPatch
-): Promise<QuestionView | null> {
-  const errors = validatePatch(patch);
-  if (Object.keys(errors).length) {
-    throw new InputError(errors);
-  }
+): Promise<Question | null> => {
   const set: Partial<typeof questions.$inferInsert> = { updatedAt: now() };
   if (patch.title !== undefined) {
-    set.title = patch.title.trim();
+    set.title = patch.title;
   }
   if (patch.context !== undefined) {
     set.context = patch.context;
@@ -155,38 +123,29 @@ export async function updateQuestion(
     .set(set)
     .where(eq(questions.id, id))
     .returning();
-  return r ? toView(r, today()) : null;
-}
+  return toQuestionOrNull(r);
+};
 
 // Only the human may call this (enforced by the routes).
-export async function setForecast(
+export const setForecast = async (
   id: number,
   forecast: number
-): Promise<QuestionView | null> {
-  const err = validateForecast(forecast);
-  if (err) {
-    throw new InputError({ forecast: err });
-  }
+): Promise<Question | null> => {
   const t = now();
   const [r] = await db
     .update(questions)
     .set({ forecast, forecastAt: t, updatedAt: t })
     .where(eq(questions.id, id))
     .returning();
-  return r ? toView(r, today()) : null;
-}
+  return toQuestionOrNull(r);
+};
 
-export async function resolveQuestion(
+// A null outcome reopens the question.
+export const resolveQuestion = async (
   id: number,
   outcome: Outcome | null,
   note = ""
-): Promise<QuestionView | null> {
-  if (outcome !== null) {
-    const err = validateOutcome(outcome);
-    if (err) {
-      throw new InputError({ outcome: err });
-    }
-  }
+): Promise<Question | null> => {
   const t = now();
   const [r] = await db
     .update(questions)
@@ -198,18 +157,18 @@ export async function resolveQuestion(
     })
     .where(eq(questions.id, id))
     .returning();
-  return r ? toView(r, today()) : null;
-}
+  return toQuestionOrNull(r);
+};
 
-export async function deleteQuestion(id: number): Promise<boolean> {
+export const deleteQuestion = async (id: number): Promise<boolean> => {
   const r = await db
     .delete(questions)
     .where(eq(questions.id, id))
     .returning({ id: questions.id });
   return r.length > 0;
-}
+};
 
-export async function calibrationReport(tag?: string) {
+export const calibrationReport = async (tag?: string): Promise<Calibration> => {
   const all = await listQuestions({ status: "resolved", tag, limit: 500 });
   return { ...calibrate(all), misses: misses(all, 10) };
-}
+};

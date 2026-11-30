@@ -1,23 +1,24 @@
-import type { Context } from "hono";
+import type { CloudContext } from "void";
 import { env } from "void/env";
 
 export type Role = "human" | "agent";
 
-function safeEqual(a: string, b: string): boolean {
+// Constant-time comparison: the work does not depend on where the strings differ.
+const safeEqual = (a: string, b: string): boolean => {
   if (!a || !b) {
     return false;
   }
   const x = new TextEncoder().encode(a);
   const y = new TextEncoder().encode(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) {
-    diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  let diff = Math.abs(x.length - y.length);
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
+    diff += Math.abs((x[i] ?? 0) - (y[i] ?? 0));
   }
   return diff === 0;
-}
+};
 
 // Who is calling: a bearer token decides human or agent; Basic auth (the browser) is the human.
-export function roleOf(c: Context): Role | null {
+export const roleOf = (c: CloudContext): Role | null => {
   const h = c.req.header("authorization") ?? "";
   if (h.startsWith("Bearer ")) {
     const t = h.slice(7).trim();
@@ -39,4 +40,4 @@ export function roleOf(c: Context): Role | null {
     }
   }
   return null;
-}
+};

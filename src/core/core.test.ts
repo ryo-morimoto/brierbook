@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { calibrate, misses } from "./calibration";
-import {
-  parseForecast,
-  statusOf,
-  validateNew,
-  validatePatch,
-} from "./question";
+import { parseForecast, statusOf } from "./question";
+import { ForecastInput, NewQuestion, QuestionPatch } from "./schema";
+
+const failedFields = (r: {
+  error?: { issues: Array<{ path: Array<PropertyKey> }> };
+}): Array<string> =>
+  [
+    ...new Set((r.error?.issues ?? []).map((i) => String(i.path[0]))),
+  ].toSorted();
 
 describe("statusOf", () => {
   const base = {
@@ -31,32 +34,38 @@ describe("statusOf", () => {
   });
 });
 
-describe("validation", () => {
+describe("schemas", () => {
   it("accepts a minimal question", () => {
     expect(
-      validateNew({
+      NewQuestion.safeParse({
         title: "Will PR #12 merge without rework?",
         resolveBy: "2026-12-28",
-      })
-    ).toEqual({});
+      }).success
+    ).toBe(true);
   });
   it("rejects multi-line titles, bad dates, bad links and bad tags", () => {
-    const e = validateNew({
+    const r = NewQuestion.safeParse({
       title: "a\nb",
       resolveBy: "2026-02-30",
       links: ["not a url"],
       tags: ["Reading Keep"],
     });
-    expect(Object.keys(e).sort()).toEqual([
-      "links",
-      "resolveBy",
-      "tags",
+    expect(failedFields(r)).toEqual(["links", "resolveBy", "tags", "title"]);
+  });
+  it("validates only the fields present in a patch", () => {
+    expect(QuestionPatch.safeParse({ context: "more context" }).success).toBe(
+      true
+    );
+    expect(failedFields(QuestionPatch.safeParse({ title: " " }))).toEqual([
       "title",
     ]);
   });
-  it("validates only the fields present in a patch", () => {
-    expect(validatePatch({ context: "more context" })).toEqual({});
-    expect(validatePatch({ title: " " })).toHaveProperty("title");
+  it("reads a forecast as a number or a percentage", () => {
+    expect(ForecastInput.parse({ forecast: "70%" }).forecast).toBeCloseTo(0.7);
+    expect(ForecastInput.parse({ forecast: 0.2 }).forecast).toBe(0.2);
+    expect(failedFields(ForecastInput.safeParse({ forecast: 1.5 }))).toEqual([
+      "forecast",
+    ]);
   });
 });
 
@@ -105,9 +114,9 @@ describe("calibrate", () => {
     expect(c.brier).toBeCloseTo((0.01 * 3 + 0.04) / 4);
     expect(c.skill).toBeGreaterThan(0);
     expect(c.enough).toBe(false);
-    const top = c.bins[9];
-    expect(top.count).toBe(3);
-    expect(top.hitRate).toBe(1);
+    const top = c.bins.at(-1);
+    expect(top?.count).toBe(3);
+    expect(top?.hitRate).toBe(1);
   });
   it("puts a forecast of exactly 1 in the last bin", () => {
     expect(calibrate([{ forecast: 1, outcome: "yes" }]).bins[9].count).toBe(1);
